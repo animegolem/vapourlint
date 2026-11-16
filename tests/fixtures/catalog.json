@@ -11,6 +11,8 @@
         {"name": "BlankClip", "signature": "clip:vnode:all:opt;width:int:opt;height:int:opt;length:int:opt;", "returns": "clip:vnode:all;"},
         {"name": "SetFrameProps", "signature": "clip:vnode:all;any", "returns": "clip:vnode:all;"},
         {"name": "Splice", "signature": "clips:vnode[]:all;mismatch:int:opt;", "returns": "clip:vnode:all;"},
+        {"name": "Crop", "signature": "clip:vnode:all;left:int:opt;right:int:opt;top:int:opt;bottom:int:opt;", "returns": "clip:vnode:all;"},
+        {"name": "Levels", "signature": "clip:vnode:all;min_in:float[]:opt;max_in:float[]:opt;gamma:float[]:opt;planes:int[]:opt;", "returns": "clip:vnode:all;"},
         {"name": "LoadPlugin", "signature": "path:data;altsearchpath:int:opt;forcens:data:opt;forceid:data:opt;", "returns": ""}
       ]
     },

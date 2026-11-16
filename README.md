@@ -33,6 +33,7 @@ vapourlint manifest script.vpy   # imports and plugin calls, nothing run
 vapourlint check script.vpy      # static rules, plus catalog rules when VapourSynth is found
 vapourlint catalog               # the installed plugins VapourLint sees
 vapourlint graph script.vpy      # each line's clips (runs the script's Python)
+vapourlint controls script.vpy   # every adjustable argument and where it is, nothing run
 ```
 
 Each takes `--json` for machine-readable output.
@@ -166,6 +167,57 @@ without VapourSynth, save a catalog once and reuse it:
 vapourlint catalog --json > catalog.json
 vapourlint check script.vpy --catalog catalog.json
 ```
+
+### controls
+
+*Not in 0.1.0; on the development branch.*
+
+Lists every call whose arguments a tool could adjust, and exactly where
+each argument is in the text. Nothing is run. It is what a slider, a number
+field or an agent needs in order to change one value and nothing else.
+
+```text
+episode.vpy
+  5:8  std.Crop -> clip
+      clip = src                            vnode    5:22  (name)
+      top = 20                              int      5:31
+      unset: left, right, bottom
+  6:8  havsfunc.QTGMC -> clip
+      #0 = clip                                      6:18  (name)
+      Preset = "Slow"                                6:31
+```
+
+Listed: every plugin call, and every other call that has at least one
+literal argument, except Python's builtins. Most steps in real scripts are
+helper calls such as `haf.QTGMC(...)`; they are listed with what the call
+itself says, since nothing else is known about their parameters. With a
+catalog, a plugin call's arguments carry the parameter's name and type, and
+the parameters the call leaves out are listed as `unset`.
+
+Each argument is one of four kinds:
+
+| Kind | What it is | Adjustable in place |
+|---|---|---|
+| `literal` | a number, string, `True`, `False` or `None` | yes |
+| `list` | a list or tuple of literals | yes |
+| `name` | a plain variable; `set_line` is the top-level line that last assigned it, when that is certain | no |
+| `expression` | anything else | no |
+
+`--json` gives, for each call: `id` (its place in this listing), `key`,
+`callee`, `span`, `statement` (its span, the name it assigns, and whether
+it is a simple top-level statement), `receiver` (the clip of
+`clip.std.Crop(...)`), `arguments`, `unset` and `insert` (where a new
+`name=value` goes, and what to write before it). A `key` is the callee, the
+assigned name and the call's order among calls sharing both; it stays the
+same when a value changes or an argument is added.
+
+Positions: lines and columns count from 1, columns count characters, and a
+span is `[line, column, end line, end column]` with the end exclusive.
+
+Limits: a script over 4 MB is refused, and a listing stops at 10,000 calls
+and says so (`truncated`). A name's `set_line` is given only for
+straight-line module code: not under `if`, `for` or `with`, and not inside
+a function.
 
 ## Exit status
 

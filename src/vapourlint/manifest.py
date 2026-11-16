@@ -54,7 +54,14 @@ class CallSite:
     positional: int
     keywords: tuple[str, ...]
     starred: bool  # *args or **kwargs: what is supplied is unknown
-    offset: int  # the AST's col_offset (UTF-8 bytes), to find this call's node again
+    offset: int  # the AST's col_offset (UTF-8 bytes)
+    end_line: int
+    end_offset: int
+
+    @property
+    def where(self) -> tuple[int, int, int, int]:
+        """This call's node and no other. A chained call (``a.b(1).c(2)``) starts where its inner call starts."""
+        return (self.call.line, self.offset, self.end_line, self.end_offset)
 
 
 @dataclass(frozen=True)
@@ -86,6 +93,12 @@ def analyze(source: str, filename: str = "<script>", catalog: Catalog | None = N
 
 def call_sites(source: str, filename: str = "<script>", catalog: Catalog | None = None) -> list[CallSite]:
     return _visit(source, filename, catalog).sites
+
+
+def where(node: ast.Call) -> tuple[int, int, int, int]:
+    """The same identity as ``CallSite.where``, from the node."""
+    assert node.end_lineno is not None and node.end_col_offset is not None
+    return (node.lineno, node.col_offset, node.end_lineno, node.end_col_offset)
 
 
 def _visit(source: str, filename: str, catalog: Catalog | None) -> _Visitor:
@@ -144,7 +157,8 @@ class _Visitor(ast.NodeVisitor):
         starred = any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords)
         keywords = tuple(k.arg for k in node.keywords if k.arg is not None)
         positional = sum(1 for a in node.args if not isinstance(a, ast.Starred))
-        self.sites.append(CallSite(call, positional, keywords, starred, node.col_offset))
+        assert node.end_lineno is not None and node.end_col_offset is not None
+        self.sites.append(CallSite(call, positional, keywords, starred, node.col_offset, node.end_lineno, node.end_col_offset))
 
     def _is_core(self, expr: ast.expr) -> bool:
         if isinstance(expr, ast.Name):

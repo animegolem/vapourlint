@@ -3,6 +3,7 @@
 - ``vapourlint manifest SCRIPT``: imports and plugin calls, without running anything.
 - ``vapourlint check SCRIPT``: static and catalog-backed checks; exit 0 clean, 1 errors or warnings.
 - ``vapourlint catalog``: the installed plugins, as VapourLint sees them.
+- ``vapourlint controls SCRIPT``: every adjustable argument and where it is, without running anything.
 - ``vapourlint graph SCRIPT``: build the script's graph and show each line's clips.
   This and ``check --graph`` run the script's Python; nothing else does.
 
@@ -21,6 +22,7 @@ from . import __version__
 from . import graph
 from .catalog import Catalog, CatalogUnavailable, discover_data
 from .checks import check
+from .controls import Listing, controls
 from .graph_rules import graph_diagnostics
 from .manifest import Manifest, analyze
 from .parsing import parse
@@ -50,6 +52,11 @@ def main(argv: list[str] | None = None) -> int:
     grapher.add_argument("--python", help="interpreter whose VapourSynth to use")
     _graph_options(grapher)
 
+    lister = commands.add_parser("controls", help="list every adjustable argument and where it is, without running the script")
+    lister.add_argument("script", type=Path)
+    lister.add_argument("--json", action="store_true", help="print JSON instead of text")
+    _catalog_options(lister)
+
     catalog = commands.add_parser("catalog", help="show the plugin catalog VapourLint would use")
     catalog.add_argument("--json", action="store_true", help="print the full catalog as JSON")
     _catalog_options(catalog)
@@ -63,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
                 return _check(args)
             case "graph":
                 return _graph(args)
+            case "controls":
+                return _controls(args)
             case _:
                 return _catalog(args)
     except _Failure as failure:
@@ -172,6 +181,48 @@ def _check(args: argparse.Namespace) -> int:
         for d in diagnostics:
             print(f"{args.script}:{d.line}:{d.column}: {d.severity}: {d.code}: {d.message}")
     return 1 if any(d.counts for d in diagnostics) else 0
+
+
+def _controls(args: argparse.Namespace) -> int:
+    source = _read(args.script)
+    try:
+        parse(source, str(args.script))  # a syntax error is reported before any catalog is looked for
+    except SyntaxError as error:
+        raise _syntax(args.script, error) from None
+    catalog: Catalog | None = None
+    if args.catalog is not None or args.python:
+        catalog, _ = _load_catalog(args)
+    else:
+        try:
+            catalog = Catalog.from_json(discover_data())
+        except CatalogUnavailable as error:
+            print(f"vapourlint: no catalog, so parameters have no types ({error})", file=sys.stderr)
+    try:
+        listing = controls(source, str(args.script), catalog)
+    except ValueError as error:
+        raise _Failure(str(error)) from None
+    if args.json:
+        print(json.dumps(listing.to_json(str(args.script)), indent=2, ensure_ascii=False))
+    else:
+        print(_controls_text(str(args.script), listing))
+    return 0
+
+
+def _controls_text(script: str, listing: Listing) -> str:
+    lines = [script]
+    for call in listing.calls:
+        name = call.callee.name or call.callee.written
+        lines.append(f"  {call.span.line}:{call.span.column}  {name}" + (f" -> {call.target}" if call.target else ""))
+        for a in [*([call.receiver] if call.receiver else []), *call.arguments]:
+            label = a.name or (f"#{a.position}" if a.position is not None else "*")
+            kind = (a.type or "") + ("[]" if a.array else "")
+            note = "" if a.kind in ("literal", "list") else f"  ({a.kind})"
+            lines.append(f"      {label} = {a.text}".ljust(44) + f"{kind:<9}{a.span.line}:{a.span.column}{note}".rstrip())
+        if call.unset:
+            lines.append("      unset: " + ", ".join(u.name for u in call.unset))
+    if listing.truncated:
+        lines.append("  (more calls than the listing holds; the rest are left out)")
+    return "\n".join(lines)
 
 
 def _graph(args: argparse.Namespace) -> int:

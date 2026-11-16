@@ -23,7 +23,7 @@ import ast
 import builtins
 
 from .diagnostics import Diagnostic
-from .manifest import call_sites
+from .manifest import call_sites, where
 from .parsing import parse
 
 # std function -> (callback keyword, its positional index in core form)
@@ -37,7 +37,7 @@ BUILTINS = set(dir(builtins))
 def static_diagnostics(source: str, filename: str = "<script>") -> list[Diagnostic]:
     """Raises SyntaxError for invalid Python."""
     tree = parse(source, filename)
-    rules = _Rules(source.splitlines(), tree, {(s.call.line, s.offset) for s in call_sites(source, filename)})
+    rules = _Rules(source.splitlines(), tree, {s.where for s in call_sites(source, filename)})
     rules.visit(tree)
     return rules.found
 
@@ -122,7 +122,7 @@ class _Rules(ast.NodeVisitor):
 
     def _callback(self, node: ast.Call, function: str) -> None:
         keyword, index = CALLBACKS[function]
-        method = (node.lineno, node.col_offset) not in self.core_calls
+        method = where(node) not in self.core_calls
         position = index - 1 if method else index
         given = {k.arg: k.value for k in node.keywords if k.arg}
         callback = given.get(keyword)

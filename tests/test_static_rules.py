@@ -27,6 +27,13 @@ def test_modifyframe_method_form_and_kwargs_callback():
     assert found("out = clip.std.ModifyFrame(clip, lambda **kw: kw['f'])\n") == []
 
 
+def test_a_method_call_chained_onto_a_core_call_is_still_method_form():
+    # Both calls start at the same column; only their ends tell them apart.
+    assert found("out = core.std.BlankClip().std.ModifyFrame(clip, lambda n, frame: frame)\n") == [
+        (4, "callback-signature", "error")
+    ]
+
+
 def test_callback_with_an_extra_required_parameter():
     assert found("out = core.std.ModifyFrame(clip, clip, lambda n, f, extra: f)\n") == [(4, "callback-signature", "error")]
     assert found("out = core.std.ModifyFrame(clip, clip, lambda n, f, extra=1: f)\n") == []

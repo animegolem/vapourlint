@@ -75,6 +75,16 @@ def test_each_line_records_its_clips(tmp_path):
 
 
 @needs_engine
+def test_a_call_chained_onto_a_source_is_not_replaced_with_it(tmp_path):
+    record, _ = run_graph(
+        tmp_path,
+        "src = core.bs.VideoSource('x.mkv').std.Trim(0, 9)  # vapourlint: source 64x36 yuv420p8 24/1 frames=100\n",
+    )
+    assert len(record["sources"]) == 1
+    assert [(b["name"], b["frames"]) for b in record["bindings"]] == [("src", 10)]
+
+
+@needs_engine
 def test_build_errors_land_on_the_innermost_script_line(tmp_path):
     _, found = run_graph(
         tmp_path,

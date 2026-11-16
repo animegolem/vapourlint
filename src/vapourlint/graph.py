@@ -84,7 +84,7 @@ def declared_fields(declared: dict[str, Any]) -> set[str]:
 
 
 def source_plan(source: str, filename: str = "<script>") -> dict[str, dict[str, Any]]:
-    """Which calls the probe replaces, keyed "line:offset", with their declared formats."""
+    """Which calls the probe replaces, keyed by where each call starts and ends, with their declared formats."""
     pragmas: dict[int, dict[str, Any]] = {}
     code_lines: set[int] = set()
     for token in tokenize.generate_tokens(io.StringIO(source).readline):
@@ -101,7 +101,7 @@ def source_plan(source: str, filename: str = "<script>") -> dict[str, dict[str, 
         call = site.call
         if call.namespace in SOURCE_NAMESPACES and ("Source" in call.function or call.name == "imwri.Read"):
             declared = {**default, **pragmas.get(call.line, {})}
-            plan[f"{call.line}:{site.offset}"] = {"name": call.name, "line": call.line, "declared": declared}
+            plan[":".join(map(str, site.where))] = {"name": call.name, "line": call.line, "declared": declared}
     return plan
 
 
@@ -209,7 +209,7 @@ def source(key, function, *args, **kwargs):
 class Wrap(ast.NodeTransformer):
     def visit_Call(self, node):
         self.generic_visit(node)
-        key = f"{node.lineno}:{node.col_offset}"
+        key = f"{node.lineno}:{node.col_offset}:{node.end_lineno}:{node.end_col_offset}"  # a chained call starts where its inner call starts
         if key not in sources:
             return node
         call = ast.Call(func=ast.Name(id="__vapourlint_source__", ctx=ast.Load()),
