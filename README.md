@@ -34,6 +34,7 @@ vapourlint check script.vpy      # static rules, plus catalog rules when VapourS
 vapourlint catalog               # the installed plugins VapourLint sees
 vapourlint graph script.vpy      # each line's clips (runs the script's Python)
 vapourlint controls script.vpy   # every adjustable argument and where it is, nothing run
+vapourlint lsp                   # a language server for any editor, nothing run
 ```
 
 Each takes `--json` for machine-readable output.
@@ -219,6 +220,47 @@ and says so (`truncated`). A name's `set_line` is given only for
 straight-line module code: not under `if`, `for` or `with`, and not inside
 a function.
 
+### lsp
+
+*Not in 0.1.0; on the development branch.*
+
+A language server on standard input and output. It never runs a script. It
+is meant to run beside a Python language server, which does completion,
+navigation and types; VapourLint adds what only it knows.
+
+| Feature | What it does |
+|---|---|
+| Diagnostics | The static and catalog findings of `check`, for each open document. A document is checked once the editor has been quiet for 0.15 s. |
+| Hover | On a plugin call: its signature, and the VapourSynth release it came from. |
+| Document symbols | The top-level steps (`name = call`), for an outline. |
+| `vapourlint/controls` | The `controls` listing for one document (`{"textDocument": {"uri": ...}}`), with ranges as the editor counts them and the document's version. `null` while the text does not parse. |
+
+Not yet: findings from the graph pass, inlay hints, and edits.
+
+The catalog comes from `--python PATH` or `--catalog FILE`, or from the
+same search `check` uses. An editor may pass `python` or `catalog` in
+`initializationOptions` instead. Without a catalog the static rules still
+run, and the server shows a warning once, since an unknown function or
+argument is then never reported.
+
+Positions are UTF-32 when the editor offers it and UTF-16 otherwise.
+Limits: 16 MB a message, 4 MB a document, 256 open documents.
+
+Neovim (0.11 or later):
+
+```lua
+vim.filetype.add({ extension = { vpy = "python" } })
+vim.lsp.config("vapourlint", {
+  cmd = { "vapourlint", "lsp" },          -- add "--python", "/path/to/python" for a specific VapourSynth
+  filetypes = { "python" },
+  root_markers = { ".git" },
+})
+vim.lsp.enable("vapourlint")
+```
+
+Any other editor: start `vapourlint lsp` as a stdio language server for
+Python files.
+
 ## Exit status
 
 | Status | Meaning |
@@ -232,8 +274,8 @@ a function.
 - **Format requirements:** a clip of the wrong bit depth or family fed to a
   filter that builds anyway but misbehaves.
 - **Configuration** in `[tool.vapourlint]`.
-- **Diagnostics over LSP**, for any editor, merging BasedPyright's when it
-  is installed.
+- **More over LSP:** graph findings on save, each line's clip format as an
+  inlay hint, and edits to a value through the editor.
 - **Capability manifest:** files, network, models and plugins a script
   needs, for review before running it.
 

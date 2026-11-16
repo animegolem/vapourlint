@@ -21,13 +21,13 @@ from typing import Any
 
 from .diagnostics import Diagnostic
 from .graph import DEFAULTS, FIELDS, declared_fields
-from .parsing import parse
+from .parsing import parse, split_lines
 
 COLORSPACE = "no path between colorspaces"
 
 
 def graph_diagnostics(source: str, record: dict[str, Any], filename: str = "<script>") -> list[Diagnostic]:
-    lines = source.splitlines()
+    lines = split_lines(source)
     found: list[Diagnostic] = []
     assumed: set[str] = set()
     for stand_in in (s for s in record["sources"] if s["mode"] == "stand-in" and "Audio" not in s["name"]):

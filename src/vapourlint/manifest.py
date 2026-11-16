@@ -18,7 +18,7 @@ import ast
 from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-from .parsing import parse
+from .parsing import parse, split_lines
 
 if TYPE_CHECKING:
     from .catalog import Catalog
@@ -102,7 +102,7 @@ def where(node: ast.Call) -> tuple[int, int, int, int]:
 
 
 def _visit(source: str, filename: str, catalog: Catalog | None) -> _Visitor:
-    visitor = _Visitor(source.splitlines(), catalog)
+    visitor = _Visitor(split_lines(source), catalog)
     visitor.visit(parse(source, filename))
     return visitor
 

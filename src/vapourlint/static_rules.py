@@ -24,7 +24,7 @@ import builtins
 
 from .diagnostics import Diagnostic
 from .manifest import call_sites, where
-from .parsing import parse
+from .parsing import parse, split_lines
 
 # std function -> (callback keyword, its positional index in core form)
 CALLBACKS = {"ModifyFrame": ("selector", 2), "FrameEval": ("eval", 1), "Lut": ("function", 4), "Lut2": ("function", 5)}
@@ -37,7 +37,7 @@ BUILTINS = set(dir(builtins))
 def static_diagnostics(source: str, filename: str = "<script>") -> list[Diagnostic]:
     """Raises SyntaxError for invalid Python."""
     tree = parse(source, filename)
-    rules = _Rules(source.splitlines(), tree, {s.where for s in call_sites(source, filename)})
+    rules = _Rules(split_lines(source), tree, {s.where for s in call_sites(source, filename)})
     rules.visit(tree)
     return rules.found
 

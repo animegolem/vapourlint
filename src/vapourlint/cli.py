@@ -4,6 +4,7 @@
 - ``vapourlint check SCRIPT``: static and catalog-backed checks; exit 0 clean, 1 errors or warnings.
 - ``vapourlint catalog``: the installed plugins, as VapourLint sees them.
 - ``vapourlint controls SCRIPT``: every adjustable argument and where it is, without running anything.
+- ``vapourlint lsp``: a language server on standard input and output, for any editor.
 - ``vapourlint graph SCRIPT``: build the script's graph and show each line's clips.
   This and ``check --graph`` run the script's Python; nothing else does.
 
@@ -61,6 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     catalog.add_argument("--json", action="store_true", help="print the full catalog as JSON")
     _catalog_options(catalog)
 
+    server = commands.add_parser("lsp", help="run as a language server on standard input and output")
+    _catalog_options(server)
+
     args = parser.parse_args(argv)
     try:
         match args.command:
@@ -72,6 +76,11 @@ def main(argv: list[str] | None = None) -> int:
                 return _graph(args)
             case "controls":
                 return _controls(args)
+            case "lsp":
+                from . import lsp
+
+                catalog = str(args.catalog) if args.catalog is not None else None
+                return lsp.serve(sys.stdin.buffer.raw, sys.stdout.buffer, python=args.python, catalog=catalog)
             case _:
                 return _catalog(args)
     except _Failure as failure:

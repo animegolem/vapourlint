@@ -34,13 +34,12 @@ from __future__ import annotations
 import ast
 import builtins
 import io
-import re
 import tokenize
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from .manifest import call_sites, where
-from .parsing import parse
+from .parsing import parse, split_lines
 
 if TYPE_CHECKING:
     from .catalog import Catalog, Function
@@ -50,7 +49,6 @@ MAX_SOURCE = 4 * 1024 * 1024  # characters
 MAX_CALLS = 10_000
 MAX_WRITTEN = 80  # characters of a callee's spelling; a longer one keeps its end
 POSITIONS = "lines and columns count from 1; columns count characters; a span's end is exclusive"
-NEWLINE = re.compile(r"\r\n|\r|\n")  # what Python's tokenizer treats as a line end
 BUILTINS = frozenset(dir(builtins))
 COMPOUND = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try, ast.TryStar, ast.Match)
 SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
@@ -231,7 +229,7 @@ class _Text:
     """The script as lines, with the AST's byte offsets turned into character columns."""
 
     def __init__(self, source: str) -> None:
-        self.lines = NEWLINE.split(source)
+        self.lines = split_lines(source)
         self._encoded: dict[int, bytes] = {}
 
     def characters(self, line: int, offset: int) -> int:

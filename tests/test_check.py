@@ -140,3 +140,10 @@ def test_cli_against_the_real_core(tmp_path, capsys):
     assert main(["check", str(script), "--python", str(ENGINE_PYTHON)]) == 1
     out = capsys.readouterr().out
     assert "3:8: error: unknown-argument" in out and out.count("\n") == 1
+
+
+def test_columns_survive_a_line_separator_character_inside_a_comment(catalog):
+    # U+2028 is a line end to str.splitlines() and not to Python, so the two must not be mixed.
+    source = HEADER + '# a b\ntitle = "日本語"; core.std.Trimm(clip)\n'
+    (found,) = check(source, catalog)
+    assert (found.line, found.column, found.code) == (4, 16, "unknown-function")
