@@ -129,6 +129,37 @@ def test_starred_arguments_make_unset_unknown(catalog):
     assert found.unset is None
 
 
+def test_star_arguments_are_marked_and_listed_by_what_follows_the_stars(catalog):
+    source = "args = [src]\nopts = {}\nclip = core.std.Crop(*args, top=2, **opts)\n"
+    found = call(listed(source, catalog), "std.Crop")
+    star, top, double = found.arguments
+    assert (star.unpack, star.text, star.kind, star.name, star.position) == ("*", "args", "name", None, None)
+    assert (double.unpack, double.text, double.kind, double.name, double.position) == ("**", "opts", "name", None, None)
+    assert top.unpack is None and top.name == "top"
+    assert cut(HEADER + source, star.span) == "args" and cut(HEADER + source, double.span) == "opts"
+    assert [a["unpack"] for a in found.to_json()["arguments"]] == ["*", None, "**"]
+
+
+@pytest.mark.parametrize("call_text", ["core.std.Crop(src, **opts)", "core.std.Crop(*args, top=2)", "resize(src, 2, **opts)"])
+def test_a_call_that_unpacks_has_no_insert_point(catalog, call_text):
+    # Python allows a keyword after **opts, but a name written twice fails when the script runs,
+    # and the text cannot say what the unpacked value already supplies.
+    listing = listed(f"args = [src]\nopts = {{}}\nclip = {call_text}\n", catalog)
+    found = next(c for c in listing.calls if c.target == "clip")
+    assert found.insert is None and found.unset is None
+    assert found.to_json()["insert"] is None
+
+
+def test_a_list_of_literal_lists_is_a_list_one_level_deep():
+    source = "clip = replace_ranges(src, src, [(100, 240), 500], exclusive=True)\n"
+    ranges = call(listed(source), "replace_ranges").arguments[2]
+    assert (ranges.kind, ranges.value, ranges.text) == ("list", [[100, 240], 500], "[(100, 240), 500]")
+    deeper = call(listed("clip = helper(src, [[(1, 2)]], 3)\n"), "helper").arguments[1]
+    assert (deeper.kind, deeper.value) == ("expression", None)
+    mixed = call(listed("clip = helper(src, [(1, n)], 3)\n"), "helper").arguments[1]
+    assert (mixed.kind, mixed.value) == ("expression", None)
+
+
 # Python helpers: most steps in real scripts are these
 
 
@@ -302,7 +333,7 @@ def test_cli_json(tmp_path, capsys):
     assert crop["callee"] == {"kind": "plugin", "name": "std.Crop", "written": "core.std.Crop", "form": "core"}
     assert crop["arguments"][1] == {
         "name": "top", "position": None, "kind": "literal", "value": 20, "text": "20",
-        "span": [4, 31, 4, 33], "type": "int", "array": False, "optional": True,
+        "span": [4, 31, 4, 33], "type": "int", "array": False, "optional": True, "unpack": None,
     }  # fmt: skip
     assert crop["unset"][0] == {"name": "left", "type": "int", "array": False, "optional": True}
 

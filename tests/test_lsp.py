@@ -264,7 +264,8 @@ def test_hover_picks_the_innermost_call_and_ignores_everything_else():
     assert "std.Trim(" in hover(text, ", 0, 9")["contents"]["value"]
     assert hover(text, "print") is None
     assert hover(text, "import vapoursynth") is None
-    assert hover(HEADER + "clip = core.std.Crop(src, top=20)\n", "Crop", catalog=None) is None
+    # No catalog: named explicitly, so that a VapourSynth installed on this machine is not found instead.
+    assert hover(HEADER + "clip = core.std.Crop(src, top=20)\n", "Crop", catalog=None, python="/nonexistent/python") is None
 
 
 # the controls listing

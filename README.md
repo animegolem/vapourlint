@@ -200,9 +200,14 @@ Each argument is one of four kinds:
 | Kind | What it is | Adjustable in place |
 |---|---|---|
 | `literal` | a number, string, `True`, `False` or `None` | yes |
-| `list` | a list or tuple of literals | yes |
+| `list` | a list or tuple of literals; its items may be such lists, one level deep (`[(100, 240), 500]`) | yes |
 | `name` | a plain variable; `set_line` is the top-level line that last assigned it, when that is certain | no |
 | `expression` | anything else | no |
+
+An argument written `*args` or `**opts` is listed by the expression after
+the stars, and its `unpack` says which stars it had. Such a call has no
+`unset` and no `insert`: the text cannot say what it already supplies, and
+a name given twice fails when the script runs.
 
 `--json` gives, for each call: `id` (its place in this listing), `key`,
 `callee`, `span`, `statement` (its span, the name it assigns, and whether

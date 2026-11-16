@@ -223,10 +223,10 @@ def _controls_text(script: str, listing: Listing) -> str:
         name = call.callee.name or call.callee.written
         lines.append(f"  {call.span.line}:{call.span.column}  {name}" + (f" -> {call.target}" if call.target else ""))
         for a in [*([call.receiver] if call.receiver else []), *call.arguments]:
-            label = a.name or (f"#{a.position}" if a.position is not None else "*")
+            shown = f"{a.unpack}{a.text}" if a.unpack else f"{a.name or f'#{a.position}'} = {a.text}"
             kind = (a.type or "") + ("[]" if a.array else "")
             note = "" if a.kind in ("literal", "list") else f"  ({a.kind})"
-            lines.append(f"      {label} = {a.text}".ljust(44) + f"{kind:<9}{a.span.line}:{a.span.column}{note}".rstrip())
+            lines.append(f"      {shown}".ljust(44) + f"{kind:<9}{a.span.line}:{a.span.column}{note}".rstrip())
         if call.unset:
             lines.append("      unset: " + ", ".join(u.name for u in call.unset))
     if listing.truncated:

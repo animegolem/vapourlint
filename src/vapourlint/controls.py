@@ -15,10 +15,16 @@ Listed calls:
 Each argument is one of four kinds:
 
 - ``literal``: a number, string, ``True``/``False`` or ``None``, with its value;
-- ``list``: a list or tuple of literals, with its values;
+- ``list``: a list or tuple of literals, with its values. Its items may
+  themselves be such lists, one level deep (``[(100, 240), 500]``);
 - ``name``: a plain variable. ``set_line`` is the top-level line that last
   assigned it, when that is certain (straight-line module code only);
 - ``expression``: anything else. It is listed and cannot be adjusted in place.
+
+An argument written ``*args`` or ``**opts`` is listed by the expression after
+the stars, and ``unpack`` says which stars it had. Such a call has no ``unset``
+and no ``insert``: what it already supplies cannot be known from the text, and
+a name written twice is an error when the script runs.
 
 Positions: lines and columns count from 1, columns count characters, and a
 span's end is exclusive. ``insert`` says where a new ``name=value`` goes and what
@@ -48,6 +54,7 @@ SCHEMA = 1
 MAX_SOURCE = 4 * 1024 * 1024  # characters
 MAX_CALLS = 10_000
 MAX_WRITTEN = 80  # characters of a callee's spelling; a longer one keeps its end
+MAX_NESTING = 2  # a list of lists of literals, as in replace_ranges(a, b, [(100, 240)]); deeper is an expression
 POSITIONS = "lines and columns count from 1; columns count characters; a span's end is exclusive"
 BUILTINS = frozenset(dir(builtins))
 COMPOUND = (ast.If, ast.For, ast.AsyncFor, ast.While, ast.With, ast.AsyncWith, ast.Try, ast.TryStar, ast.Match)
@@ -80,10 +87,12 @@ class Argument:
     array: bool | None = None
     optional: bool | None = None
     set_line: int | None = None  # for "name"
+    unpack: Literal["*", "**"] | None = None  # the stars before it; text and span are the expression after them
 
     def to_json(self) -> dict[str, Any]:
         data = {"name": self.name, "position": self.position, "kind": self.kind, "value": self.value, "text": self.text,
-                "span": self.span.to_json(), "type": self.type, "array": self.array, "optional": self.optional}  # fmt: skip
+                "span": self.span.to_json(), "type": self.type, "array": self.array, "optional": self.optional,
+                "unpack": self.unpack}  # fmt: skip
         if self.kind == "name":
             data["set_line"] = self.set_line
         return data
@@ -219,7 +228,7 @@ def controls(source: str, filename: str = "<script>", catalog: Catalog | None = 
                 receiver=receiver,
                 arguments=arguments,
                 unset=_unset(node, function, receiver, arguments),
-                insert=inserts.get(id(node)),
+                insert=None if _unpacks(node) else inserts.get(id(node)),
             )
         )
     return Listing(calls, truncated, catalog.vapoursynth if catalog else None)
@@ -287,7 +296,7 @@ def _helper_worth_listing(node: ast.Call, bound: set[str]) -> bool:
     return any(_literal(value) is not None for value in values)
 
 
-def _literal(node: ast.expr) -> tuple[Kind, Any] | None:
+def _literal(node: ast.expr, depth: int = 0) -> tuple[Kind, Any] | None:
     if isinstance(node, ast.Constant):
         return ("literal", node.value) if node.value is None or type(node.value) in (int, float, str, bool) else None
     if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
@@ -295,14 +304,25 @@ def _literal(node: ast.expr) -> tuple[Kind, Any] | None:
         if isinstance(inner, ast.Constant) and type(inner.value) in (int, float):
             return "literal", -inner.value if isinstance(node.op, ast.USub) else inner.value
         return None
-    if isinstance(node, (ast.List, ast.Tuple)):
-        items = [_literal(item) for item in node.elts]
-        if all(item is not None and item[0] == "literal" for item in items):
+    if isinstance(node, (ast.List, ast.Tuple)) and depth < MAX_NESTING:
+        items = [_literal(item, depth + 1) for item in node.elts]
+        if all(item is not None for item in items):
             return "list", [item[1] for item in items]  # type: ignore[index]
     return None
 
 
-def _argument(node: ast.expr, name: str | None, position: int | None, param: Any, text: _Text, lookup: dict[str, int | None]) -> Argument:
+def _as_lists(value: Any) -> Any:
+    return [_as_lists(item) for item in value] if isinstance(value, (list, tuple)) else value
+
+
+def _unpacks(node: ast.Call) -> bool:
+    return any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords)
+
+
+def _argument(
+    node: ast.expr, name: str | None, position: int | None, param: Any, text: _Text, lookup: dict[str, int | None],
+    unpack: Literal["*", "**"] | None = None,
+) -> Argument:  # fmt: skip
     span = text.span(node)
     written = text.cut(span)
     literal = _literal(node)
@@ -310,7 +330,7 @@ def _argument(node: ast.expr, name: str | None, position: int | None, param: Any
     # The span is what an edit will replace, so the text under it is checked against the node a second way.
     if literal:
         read_back = ast.literal_eval(f"({written}\n)")  # in parentheses: a literal may span lines
-        assert (list(read_back) if kind == "list" else read_back) == literal[1], (written, literal[1])
+        assert _as_lists(read_back) == literal[1], (written, literal[1])
     elif isinstance(node, ast.Name):
         assert written == node.id, (written, node.id)
     else:
@@ -326,6 +346,7 @@ def _argument(node: ast.expr, name: str | None, position: int | None, param: Any
         array=param.array if param else None,
         optional=param.optional if param else None,
         set_line=lookup.get(node.id) if isinstance(node, ast.Name) else None,
+        unpack=unpack,
     )
 
 
@@ -335,14 +356,14 @@ def _arguments(node: ast.Call, function: Function | None, offset: int, text: _Te
     for index, value in enumerate(node.args):
         if isinstance(value, ast.Starred):
             certain = False
-            found.append(_argument(value, None, None, None, text, lookup))
+            found.append(_argument(value.value, None, None, None, text, lookup, "*"))
             continue
         params = function.params if function and certain else ()
         param = params[index + offset] if index + offset < len(params) else None
         found.append(_argument(value, param.python_name if param else None, index, param, text, lookup))
     for keyword in node.keywords:
         if keyword.arg is None:  # **kwargs
-            found.append(_argument(keyword.value, None, None, None, text, lookup))
+            found.append(_argument(keyword.value, None, None, None, text, lookup, "**"))
             continue
         param = function.param(keyword.arg) if function else None
         found.append(_argument(keyword.value, keyword.arg, None, param, text, lookup))
@@ -350,8 +371,7 @@ def _arguments(node: ast.Call, function: Function | None, offset: int, text: _Te
 
 
 def _unset(node: ast.Call, function: Function | None, receiver: Argument | None, arguments: tuple[Argument, ...]) -> tuple[Unset, ...] | None:
-    starred = any(isinstance(a, ast.Starred) for a in node.args) or any(k.arg is None for k in node.keywords)
-    if function is None or starred:
+    if function is None or _unpacks(node):
         return None
     supplied = {a.name for a in arguments if a.name} | ({receiver.name} if receiver else set())
     return tuple(Unset(p.python_name, p.type, p.array, p.optional) for p in function.params if p.python_name not in supplied)
