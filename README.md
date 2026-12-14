@@ -216,8 +216,11 @@ or without a catalog:
 | `flag` | the `int` is read as off (0) or on (any other number) | `flag` |
 
 So a slider whose scale ends at a hint leaves out no value the function
-could take, and a check in place of a flag's number loses nothing. A hint
-never says that a value is taken: `std.BoxBlur` refuses a radius of 0 only
+could use, and a check in place of a flag's number loses nothing. An end
+holds wherever the function reads the parameter: `std.AssumeFPS` given `src`
+does not look at `fpsden`, and `std.Levels` does not look at the `gamma` of a
+plane it is not told to process, so there any number is taken and none does
+anything. A hint never says that a value is taken: `std.BoxBlur` refuses a radius of 0 only
 while the other radius is 0 too, and a crop's limit is the width of its
 clip. Limits like those are in no table. Each row (`hints.py`) was read from
 the source of VapourSynth R81.
