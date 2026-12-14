@@ -7,7 +7,9 @@ Listed calls:
 
 - every plugin call (``core.std.Crop(...)``; ``clip.std.Crop(...)`` when a catalog
   is supplied). With a catalog each argument has its parameter's name and type,
-  and the parameters the call leaves out are listed too;
+  and the parameters the call leaves out are listed too. An argument whose
+  parameter has a hint (``hints.py``: where its values start and end, or that it
+  is a flag) carries it;
 - every other call that has at least one literal argument, except Python's
   builtins. Most steps in real scripts are helper calls (``haf.QTGMC(...)``), and
   nothing is known about their parameters except what the call says.
@@ -44,6 +46,7 @@ import tokenize
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
+from .hints import HINTS, Hint
 from .manifest import call_sites, where
 from .parsing import parse, split_lines
 
@@ -88,11 +91,12 @@ class Argument:
     optional: bool | None = None
     set_line: int | None = None  # for "name"
     unpack: Literal["*", "**"] | None = None  # the stars before it; text and span are the expression after them
+    hint: Hint | None = None  # what the parameter takes, where that is known and never moves
 
     def to_json(self) -> dict[str, Any]:
         data = {"name": self.name, "position": self.position, "kind": self.kind, "value": self.value, "text": self.text,
                 "span": self.span.to_json(), "type": self.type, "array": self.array, "optional": self.optional,
-                "unpack": self.unpack}  # fmt: skip
+                "unpack": self.unpack, "hint": self.hint.to_json() if self.hint else None}  # fmt: skip
         if self.kind == "name":
             data["set_line"] = self.set_line
         return data
@@ -211,7 +215,8 @@ def controls(source: str, filename: str = "<script>", catalog: Catalog | None = 
         if method:
             first = function.params[0] if function and function.params else None
             receiver = _argument(node.func.value.value, first.python_name if first else None, None, first, text, lookup)  # type: ignore[union-attr]
-        arguments = _arguments(node, function, 1 if method else 0, text, lookup)
+        # A helper can be spelled like a plugin's function (a module named std): only a plugin call has hints.
+        arguments = _arguments(node, function, 1 if method else 0, text, lookup, HINTS.get(site.call.name, {}) if site else {})
         target = _target(statement)
         label = callee.name or callee.written
         ordinal = seen.get((label, target or ""), 0)
@@ -321,7 +326,7 @@ def _unpacks(node: ast.Call) -> bool:
 
 def _argument(
     node: ast.expr, name: str | None, position: int | None, param: Any, text: _Text, lookup: dict[str, int | None],
-    unpack: Literal["*", "**"] | None = None,
+    unpack: Literal["*", "**"] | None = None, hint: Hint | None = None,
 ) -> Argument:  # fmt: skip
     span = text.span(node)
     written = text.cut(span)
@@ -347,10 +352,14 @@ def _argument(
         optional=param.optional if param else None,
         set_line=lookup.get(node.id) if isinstance(node, ast.Name) else None,
         unpack=unpack,
+        hint=hint,
     )
 
 
-def _arguments(node: ast.Call, function: Function | None, offset: int, text: _Text, lookup: dict[str, int | None]) -> tuple[Argument, ...]:
+def _arguments(
+    node: ast.Call, function: Function | None, offset: int, text: _Text, lookup: dict[str, int | None], hints: dict[str, Hint],
+) -> tuple[Argument, ...]:  # fmt: skip
+    """The call's arguments. ``hints`` are those of the function called, by parameter."""
     found: list[Argument] = []
     certain = True  # positions mean nothing after *args
     for index, value in enumerate(node.args):
@@ -360,13 +369,14 @@ def _arguments(node: ast.Call, function: Function | None, offset: int, text: _Te
             continue
         params = function.params if function and certain else ()
         param = params[index + offset] if index + offset < len(params) else None
-        found.append(_argument(value, param.python_name if param else None, index, param, text, lookup))
+        name = param.python_name if param else None
+        found.append(_argument(value, name, index, param, text, lookup, hint=hints.get(name) if name else None))
     for keyword in node.keywords:
         if keyword.arg is None:  # **kwargs
             found.append(_argument(keyword.value, None, None, None, text, lookup, "**"))
             continue
         param = function.param(keyword.arg) if function else None
-        found.append(_argument(keyword.value, keyword.arg, None, param, text, lookup))
+        found.append(_argument(keyword.value, keyword.arg, None, param, text, lookup, hint=hints.get(keyword.arg)))
     return tuple(found)
 
 

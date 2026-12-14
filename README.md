@@ -204,6 +204,24 @@ Each argument is one of four kinds:
 | `name` | a plain variable; `set_line` is the top-level line that last assigned it, when that is certain | no |
 | `expression` | anything else | no |
 
+A plugin declares a parameter's type and nothing more. Where one of
+VapourSynth's own functions (`std`, `text`, `resize`) has a limit that never
+moves, the argument that fills that parameter carries it as its `hint`, with
+or without a catalog:
+
+| Hint | What it says | In the text listing |
+|---|---|---|
+| `least`, `most` | the function refuses every value below `least` and every value above `most`, whatever the clip and the other arguments are | `0 to 1`, `from 1` |
+| `above` | it refuses that value and every value below it | `above 0` |
+| `flag` | the `int` is read as off (0) or on (any other number) | `flag` |
+
+So a slider whose scale ends at a hint leaves out no value the function
+could take, and a check in place of a flag's number loses nothing. A hint
+never says that a value is taken: `std.BoxBlur` refuses a radius of 0 only
+while the other radius is 0 too, and a crop's limit is the width of its
+clip. Limits like those are in no table. Each row (`hints.py`) was read from
+the source of VapourSynth R81.
+
 An argument written `*args` or `**opts` is listed by the expression after
 the stars, and its `unpack` says which stars it had. Such a call has no
 `unset` and no `insert`: the text cannot say what it already supplies, and

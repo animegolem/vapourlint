@@ -333,7 +333,7 @@ def test_cli_json(tmp_path, capsys):
     assert crop["callee"] == {"kind": "plugin", "name": "std.Crop", "written": "core.std.Crop", "form": "core"}
     assert crop["arguments"][1] == {
         "name": "top", "position": None, "kind": "literal", "value": 20, "text": "20",
-        "span": [4, 31, 4, 33], "type": "int", "array": False, "optional": True, "unpack": None,
+        "span": [4, 31, 4, 33], "type": "int", "array": False, "optional": True, "unpack": None, "hint": None,
     }  # fmt: skip
     assert crop["unset"][0] == {"name": "left", "type": "int", "array": False, "optional": True}
 

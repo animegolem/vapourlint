@@ -225,7 +225,7 @@ def _controls_text(script: str, listing: Listing) -> str:
         for a in [*([call.receiver] if call.receiver else []), *call.arguments]:
             shown = f"{a.unpack}{a.text}" if a.unpack else f"{a.name or f'#{a.position}'} = {a.text}"
             kind = (a.type or "") + ("[]" if a.array else "")
-            note = "" if a.kind in ("literal", "list") else f"  ({a.kind})"
+            note = ("" if a.kind in ("literal", "list") else f"  ({a.kind})") + (f"  {a.hint.words()}" if a.hint else "")
             lines.append(f"      {shown}".ljust(44) + f"{kind:<9}{a.span.line}:{a.span.column}{note}".rstrip())
         if call.unset:
             lines.append("      unset: " + ", ".join(u.name for u in call.unset))
